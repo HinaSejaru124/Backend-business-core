@@ -44,7 +44,7 @@ public record PaymentProperties(
             serviceCodePrefix = "PLAN_UPGRADE_";
         }
         if (callbackBaseUrl == null || callbackBaseUrl.isBlank()) {
-            callbackBaseUrl = "http://localhost:3000/console/pricing";
+            callbackBaseUrl = "http://localhost:3000/developpeur/console/pricing";
         }
     }
 }

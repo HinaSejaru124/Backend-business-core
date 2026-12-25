@@ -116,6 +116,19 @@ Format RFC 7807. `detail` est une phrase affichable, `violatedRule` un code stab
 | 422 | identifiant d'une règle | règle du commerçant non respectée |
 | 404 | | activité ou offre inconnue |
 
+## L'espace développeur, sur le même site
+
+La console est servie par Business Book sous `/developpeur` et utilise sa session : le JWT du kernel obtenu à la
+connexion ouvre aussi `/v1`. Conséquences pour le moteur :
+
+- `GET /v1/auth/me` crée le compte développeur à la première visite. Il n'y a pas de deuxième inscription.
+- L'administration du moteur s'ouvre aux e-mails de `BC_ADMIN_EMAILS`.
+- Un développeur bloqué est refusé à chaque requête (`403`, `CompteBloqueWebFilter`). Avant, seul
+  `POST /v1/auth/login` le vérifiait, et une session déjà ouverte passait. Ses activités Business Book, elles,
+  continuent : `POST /v1/activations` et `/v1/platform` ne sont pas concernés.
+- Après un paiement de forfait, le retour se fait sur `/developpeur/console/pricing`. **En production, mettre
+  `BC_PAYMENT_CALLBACK_BASE_URL` à jour.**
+
 ## Aussi changé dans le moteur
 
 - Une application suspendue ou fermée refuse désormais toute opération (`409`). Avant, le cycle de vie n'était pas lu.

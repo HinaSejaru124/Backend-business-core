@@ -98,7 +98,7 @@ businesscore:
     method: ${BC_PAYMENT_METHOD:MOBILE_MONEY}
     currency: ${BC_PAYMENT_CURRENCY:XAF}
     service-code-prefix: ${BC_PAYMENT_SERVICE_CODE_PREFIX:PLAN_UPGRADE_}
-    callback-base-url: ${BC_PAYMENT_CALLBACK_BASE_URL:http://localhost:3000/console/pricing}
+    callback-base-url: ${BC_PAYMENT_CALLBACK_BASE_URL:http://localhost:3000/developpeur/console/pricing}
 
 springdoc:
   swagger-ui:

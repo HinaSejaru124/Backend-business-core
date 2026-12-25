@@ -105,6 +105,7 @@ private static final String[] ROUTES_PUBLIQUES = {
             com.yowyob.businesscore.adapter.out.cache.ApiKeyUsageCompteur usageCompteur,
             com.yowyob.businesscore.application.billing.QuotaService quotaService,
             com.yowyob.businesscore.adapter.out.persistence.requestlog.RequeteLogWriter requeteLogWriter,
+            com.yowyob.businesscore.adapter.out.persistence.developer.DeveloperAccountRepository developerRepository,
             com.yowyob.businesscore.adapter.in.rest.error.ProblemResponseWriter problemResponseWriter) {
 
         // Authentification par clé Business Core (X-BC-*) — réservée aux routes d'usage runtime d'une
@@ -146,6 +147,9 @@ private static final String[] ROUTES_PUBLIQUES = {
                 // Repli : clé Business Core quand il n'y a pas de Bearer (converter vide -> filtre suivant).
                 .addFilterAfter(apiKeyFilter, SecurityWebFiltersOrder.AUTHENTICATION)
                 .addFilterAfter(plateformeFilter, SecurityWebFiltersOrder.AUTHENTICATION)
+                // Développeur bloqué par l'administration : refusé à chaque requête, pas seulement à la connexion.
+                .addFilterAfter(new CompteBloqueWebFilter(developerRepository, problemResponseWriter),
+                        SecurityWebFiltersOrder.AUTHENTICATION)
                 // Propagation du contexte vers le Reactor Context (lisible par use cases + KernelClient).
                 .addFilterAfter(new BusinessContextWebFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
                 // Porte de quota (402 quand le quota mensuel du plan est atteint) — AVANT le comptage,

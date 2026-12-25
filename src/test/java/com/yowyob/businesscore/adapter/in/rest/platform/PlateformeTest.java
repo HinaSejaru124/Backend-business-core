@@ -159,6 +159,25 @@ class PlateformeTest {
                 .header("X-BC-Tenant-Id", tenant.toString()).exchange().expectStatus().isUnauthorized();
     }
 
+    @Test
+    @DisplayName("une session Business Book ouvre la console, sauf si l'administration a bloqué ce développeur")
+    void un_developpeur_bloque_n_entre_plus() throws Exception {
+        // Aucun compte ici : la première visite le crée, sans deuxième inscription ni deuxième mot de passe.
+        console("/v1/auth/me").expectStatus().isOk().expectBody()
+                .jsonPath("$.email").isEqualTo(tenant + "@test.local").jsonPath("$.developerId").isNotEmpty();
+        console("/v1/business-types").expectStatus().isOk();
+
+        executerSql("UPDATE developer_account SET status = 'SUSPENDED' WHERE kernel_tenant_id = '" + tenant + "'");
+        console("/v1/auth/me").expectStatus().isForbidden().expectBody().jsonPath("$.title").isEqualTo("Compte bloqué");
+        console("/v1/business-types").expectStatus().isForbidden();
+        console("/v1/applications").expectStatus().isForbidden();
+        // Son commerce, lui, continue : Business Book a sa propre suspension.
+        activer("BOUTIQUE", 201);
+
+        executerSql("UPDATE developer_account SET status = 'ACTIVE' WHERE kernel_tenant_id = '" + tenant + "'");
+        console("/v1/business-types").expectStatus().isOk();
+    }
+
     // ─── Activation ───────────────────────────────────────────────────────
 
     @Test
@@ -453,6 +472,10 @@ class PlateformeTest {
     }
 
     // ─── Outils ───────────────────────────────────────────────────────────
+
+    private WebTestClient.ResponseSpec console(String chemin) {
+        return client.get().uri(chemin).headers(h -> h.setBearerAuth(jeton(tenant))).exchange();
+    }
 
     private Map<String, Object> activer(String modele, int statut) {
         return demanderActivation(organisation, modele).expectStatus().isEqualTo(statut)
