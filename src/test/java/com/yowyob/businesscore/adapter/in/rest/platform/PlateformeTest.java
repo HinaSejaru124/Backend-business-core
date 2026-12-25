@@ -241,7 +241,8 @@ class PlateformeTest {
         assertThat(details).doesNotContainKeys("remisePourcent", "montantAvantRemise").containsEntry("devise", "XAF");
 
         commander(activite, "c-2", Map.of("offreId", pain, "prixAttendu", 1200)).expectStatus().isEqualTo(409)
-                .expectBody().jsonPath("$.violatedRule").isEqualTo("PRIX_MODIFIE");
+                .expectBody().jsonPath("$.violatedRule").isEqualTo("PRIX_MODIFIE")
+                .jsonPath("$.detail").isEqualTo("Le prix de cette offre a changé : il est maintenant de 1 500 FCFA.");
         commander(activite, "c-3", Map.of("offreId", gateau)).expectStatus().isEqualTo(422)
                 .expectBody().jsonPath("$.violatedRule").isEqualTo("OFFRE_SUR_DEVIS");
         commander(activite, "c-4", Map.of("offreId", UUID.randomUUID())).expectStatus().isNotFound();
@@ -286,7 +287,7 @@ class PlateformeTest {
 
         String refus = (String) commander(activite, "r-1", Map.of("offreId", pain, "quantite", 1))
                 .expectStatus().isEqualTo(422).expectBody(OBJET).returnResult().getResponseBody().get("detail");
-        assertThat(refus).contains("2").containsIgnoringCase("montant");
+        assertThat(refus).contains("Montant minimum : 2 000 FCFA");
 
         Map<String, Object> sansRemise = details(commander(activite, "r-2", Map.of("offreId", pain, "quantite", 2)));
         assertThat(nombre(sansRemise, "montant")).isEqualByComparingTo("2000");

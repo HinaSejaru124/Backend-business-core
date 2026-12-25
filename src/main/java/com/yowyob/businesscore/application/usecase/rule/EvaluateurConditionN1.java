@@ -1,12 +1,11 @@
 // application/usecase/rule/EvaluateurConditionN1.java
 package com.yowyob.businesscore.application.usecase.rule;
 
+import com.yowyob.businesscore.application.saga.Valeurs;
 import com.yowyob.businesscore.domain.port.internal.ContexteEvaluation;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.text.NumberFormat;
-import java.util.Locale;
 import java.util.function.DoublePredicate;
 
 /**
@@ -65,10 +64,10 @@ public class EvaluateurConditionN1 {
         if (seuil == null) {
             return null;
         }
-        String valeur = NumberFormat.getIntegerInstance(Locale.FRANCE).format(seuil).replaceAll("\\p{Z}", " ");
+        String valeur = Valeurs.lisible(seuil);
         return switch (condition.split(":", 2)[0].trim()) {
-            case "MONTANT_INFERIEUR" -> "Montant minimum : " + valeur;
-            case "MONTANT_SUPERIEUR" -> "Montant maximum : " + valeur;
+            case "MONTANT_INFERIEUR" -> "Montant minimum : " + valeur + " FCFA";
+            case "MONTANT_SUPERIEUR" -> "Montant maximum : " + valeur + " FCFA";
             case "QUANTITE_INFERIEURE" -> "Quantité minimum : " + valeur;
             case "QUANTITE_SUPERIEURE" -> "Quantité maximum : " + valeur;
             default -> null;

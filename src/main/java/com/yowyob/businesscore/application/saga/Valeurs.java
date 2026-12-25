@@ -4,7 +4,9 @@ import com.yowyob.businesscore.application.error.ProblemException;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.text.NumberFormat;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -55,6 +57,11 @@ public final class Valeurs {
 
     public static String versTexteOuDefaut(Object valeur, String defaut) {
         return valeur == null ? defaut : valeur.toString();
+    }
+
+    /** « 8 000 », pour les messages montrés à un client. */
+    public static String lisible(BigDecimal nombre) {
+        return NumberFormat.getIntegerInstance(Locale.FRANCE).format(nombre).replaceAll("\\p{Z}", " ");
     }
 
     /** Accepte un {@code byte[]} ou une chaîne (Base64, sinon texte brut UTF-8). */

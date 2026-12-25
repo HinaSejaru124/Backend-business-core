@@ -75,7 +75,7 @@ public class CalculerMontantExecuteur implements ExecuteurDEtape {
         BigDecimal attendu = Valeurs.versDecimal(contexte.get(ClesContexte.PRIX_ATTENDU));
         if (attendu != null && attendu.compareTo(prix) != 0) {
             return Mono.error(ProblemException.conflict("Le prix de cette offre a changé : il est maintenant de "
-                            + prix.stripTrailingZeros().toPlainString() + " " + DEVISE + ".")
+                            + Valeurs.lisible(prix) + " FCFA.")
                     .violatedRule("PRIX_MODIFIE").requiredAction("CONFIRMER_NOUVEAU_PRIX"));
         }
         return Mono.just(contexte

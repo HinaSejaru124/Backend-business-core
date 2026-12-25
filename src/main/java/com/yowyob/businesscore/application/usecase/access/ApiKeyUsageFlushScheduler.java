@@ -32,6 +32,6 @@ public class ApiKeyUsageFlushScheduler {
         compteur.drainPourFlush()
                 .flatMap(u -> repository.upsert(u.apiKeyId(), u.jour(), u.total(), u.errors(), 0L))
                 .onErrorContinue((ex, o) -> log.warn("Flush usage clé API échoué pour {} : {}", o, ex.toString()))
-                .subscribe();
+                .subscribe(n -> { }, e -> log.warn("Usage des clés API non enregistré, nouvel essai au prochain passage : {}", e.getMessage()));
     }
 }
