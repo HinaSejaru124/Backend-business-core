@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import com.yowyob.businesscore.application.error.ProblemException;
@@ -29,6 +31,8 @@ import reactor.core.publisher.Mono;
  */
 @Component
 public class GestionnaireEffets {
+
+    private static final Logger log = LoggerFactory.getLogger(GestionnaireEffets.class);
 
     private final JournaliserAudit audit;
     private final PublierEvenement evenements;
@@ -56,11 +60,15 @@ public class GestionnaireEffets {
     }
 
     private Mono<Void> appliquerAjuster(EffetAAppliquer e) {
-        // AJUSTER n'est jamais silencieux : on trace ancienne + nouvelle valeur.
+        // AJUSTER n'est jamais silencieux : on trace ancienne + nouvelle valeur. La trace locale de
+        // l'opération les conserve aussi, donc un audit kernel injoignable ne fait pas échouer l'acte.
         String detail = "regle=" + e.regleId()
                 + " ancienneValeur=" + e.details().getOrDefault("ancienneValeur", "N/A")
                 + " nouvelleValeur=" + e.details().getOrDefault("nouvelleValeur", "N/A");
-        return audit.journaliser("AJUSTER", detail);
+        return audit.journaliser("AJUSTER", detail).onErrorResume(erreur -> {
+            log.warn("Ajustement non transmis à l'audit du kernel ({}) : {}", detail, erreur.getMessage());
+            return Mono.empty();
+        });
     }
 
     private Mono<Void> appliquerAlerter(EffetAAppliquer e) {

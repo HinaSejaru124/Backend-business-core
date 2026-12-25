@@ -64,4 +64,11 @@ class AuthRouteClassifierTest {
         assertThat(AuthRouteClassifier.classify("/v1/businesses/{businessId}/actors/me"))
                 .isEqualTo(AuthRouteClassifier.AuthSurface.CONSOLE_JWT);
     }
+
+    @Test
+    void routes_plateforme_a_part_et_activation_avec_la_session_du_commercant() {
+        assertThat(AuthRouteClassifier.classify("/v1/platform/businesses/{businessId}/operations/{name}:execute"))
+                .isEqualTo(AuthRouteClassifier.AuthSurface.PLATEFORME);
+        assertThat(AuthRouteClassifier.classify("/v1/activations")).isEqualTo(AuthRouteClassifier.AuthSurface.CONSOLE_JWT);
+    }
 }

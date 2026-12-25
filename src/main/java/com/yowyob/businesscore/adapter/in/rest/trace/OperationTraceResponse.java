@@ -1,6 +1,7 @@
 package com.yowyob.businesscore.adapter.in.rest.trace;
 
 import com.yowyob.businesscore.domain.transaction.TraceOperation;
+import com.fasterxml.jackson.annotation.JsonRawValue;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
@@ -17,7 +18,9 @@ public record OperationTraceResponse(
         String codeErreur,
         @Schema(description = "Message diagnostique si le statut est COMPENSEE") String messageErreur,
         Instant creeLe,
-        Instant resoluLe
+        Instant resoluLe,
+        @Schema(description = "Détails rendus à l'appelant (montant, remise, créneau…)", type = "object")
+        @JsonRawValue String details
 ) {
 
     public static OperationTraceResponse depuis(TraceOperation trace) {
@@ -30,6 +33,7 @@ public record OperationTraceResponse(
                 trace.codeErreur(),
                 trace.messageErreur(),
                 trace.creeLe(),
-                trace.resoluLe());
+                trace.resoluLe(),
+                trace.details());
     }
 }

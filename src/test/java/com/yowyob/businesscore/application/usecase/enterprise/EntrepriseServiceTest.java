@@ -43,6 +43,7 @@ class EntrepriseServiceTest {
     @Mock DepotEntrepriseProfil depotEntrepriseProfil;
     @Mock DeveloperAccountRepository developerRepository;
     @Mock PlanCatalogue catalogue;
+    @Mock com.yowyob.businesscore.domain.platform.spi.DepotPlateforme plateforme;
 
     EntrepriseService service;
 
@@ -61,7 +62,7 @@ class EntrepriseServiceTest {
         OrganisationProvisioningService provisioning = new OrganisationProvisioningService(persisterEntreprise);
         service = new EntrepriseService(depotEntreprise, persisterVersionType, persisterEntreprise,
                 journaliserSync, depotEntrepriseContrat, depotEntrepriseProfil, developerRepository, catalogue,
-                provisioning);
+                provisioning, plateforme);
         lenient().when(journaliserSync.journaliser(any(), any(), any(), any(), any(), any())).thenReturn(Mono.empty());
         // verifierLimiteApplications (fail-open) : illimité par défaut dans ces tests, hors de propos ici.
         lenient().when(catalogue.applicationsMax(any())).thenReturn(-1L);

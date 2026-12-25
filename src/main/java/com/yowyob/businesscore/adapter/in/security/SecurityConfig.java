@@ -6,6 +6,8 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.ReactiveAuthenticationManager;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
@@ -19,6 +21,7 @@ import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.authentication.AuthenticationWebFilter;
+import org.springframework.security.web.server.authentication.ServerAuthenticationEntryPointFailureHandler;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
@@ -27,10 +30,12 @@ import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import com.yowyob.businesscore.infrastructure.config.AuthProperties;
 import com.yowyob.businesscore.infrastructure.config.KernelProperties;
 
+import reactor.core.publisher.Mono;
+
 /**
  * Sécurité réactive du Business Core (Barrière 1 + en-têtes + CORS).
  *
- * <p>Deux voies d'authentification, pour deux acteurs différents :
+ * <p>Trois voies d'authentification, pour trois acteurs différents :
  * <ul>
  *   <li>JWT (Bearer) — voie principale, couvre <b>toutes</b> les routes protégées : gestion de la
  *       plateforme (types métier, entreprises, clés API, dashboard...). Consommée par le développeur
@@ -40,6 +45,8 @@ import com.yowyob.businesscore.infrastructure.config.KernelProperties;
  *       synchronisation ({@code /v1/sync}), exécution/consultation d'opérations, traces, transactions.
  *       Jamais la création/gestion d'entreprises, de clés ou de types métier — ça, c'est le développeur
  *       qui le fait, via JWT.</li>
+ *   <li>Clé de plateforme (en-tête {@code X-BC-Platform-Key}) — uniquement {@code /v1/platform/**}, appelé par le
+ *       serveur Business Book sur les activités que leur propriétaire a ouvertes.</li>
  * </ul>
  * En succès, {@link BusinessContextWebFilter} propage le BusinessContext dans le Reactor Context.
  * Routes publiques : santé, inscription, documentation OpenAPI. Tout le reste exige une authentification.
@@ -81,11 +88,15 @@ private static final String[] ROUTES_PUBLIQUES = {
             "/v1/telemetry/**"
     };
 
+    /** Canal entre serveurs réservé à la plateforme maîtresse, cf. {@link PlateformeAuthenticationConverter}. */
+    private static final String ROUTES_PLATEFORME = "/v1/platform/**";
+
     @Bean
     public SecurityWebFilterChain securityWebFilterChain(
             ServerHttpSecurity http,
             ApiKeyAuthenticationConverter converter,
             ApiKeyReactiveAuthenticationManager authenticationManager,
+            PlateformeAuthenticationConverter plateformeConverter,
             ReactiveJwtDecoder jwtDecoder,
             BusinessContextJwtConverter jwtConverter,
             CorsConfigurationSource corsConfigurationSource,
@@ -105,6 +116,14 @@ private static final String[] ROUTES_PUBLIQUES = {
         apiKeyFilter.setRequiresAuthenticationMatcher(
                 ServerWebExchangeMatchers.pathMatchers(ROUTES_INTEGRATION_TERMINAL));
 
+        // Plateforme maîtresse (Business Book) : le converter a déjà vérifié la clé, rien à revérifier ensuite.
+        AuthenticationWebFilter plateformeFilter = new AuthenticationWebFilter(
+                (ReactiveAuthenticationManager) Mono::just);
+        plateformeFilter.setServerAuthenticationConverter(plateformeConverter);
+        plateformeFilter.setRequiresAuthenticationMatcher(ServerWebExchangeMatchers.pathMatchers(ROUTES_PLATEFORME));
+        plateformeFilter.setAuthenticationFailureHandler(
+                new ServerAuthenticationEntryPointFailureHandler(authenticationEntryPoint));
+
         return http
                 .csrf(csrf -> csrf.disable())
                 .httpBasic(httpBasic -> httpBasic.disable())
@@ -112,6 +131,8 @@ private static final String[] ROUTES_PUBLIQUES = {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(ROUTES_PUBLIQUES).permitAll()
+                        .pathMatchers(ROUTES_PLATEFORME).access((authentification, contexte) -> authentification
+                                .map(a -> new AuthorizationDecision(a instanceof PlateformeAuthenticationToken)))
                         .anyExchange().authenticated())
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint(authenticationEntryPoint)
@@ -124,6 +145,7 @@ private static final String[] ROUTES_PUBLIQUES = {
                         .jwt(jwt -> jwt.jwtDecoder(jwtDecoder).jwtAuthenticationConverter(jwtConverter)))
                 // Repli : clé Business Core quand il n'y a pas de Bearer (converter vide -> filtre suivant).
                 .addFilterAfter(apiKeyFilter, SecurityWebFiltersOrder.AUTHENTICATION)
+                .addFilterAfter(plateformeFilter, SecurityWebFiltersOrder.AUTHENTICATION)
                 // Propagation du contexte vers le Reactor Context (lisible par use cases + KernelClient).
                 .addFilterAfter(new BusinessContextWebFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
                 // Porte de quota (402 quand le quota mensuel du plan est atteint) — AVANT le comptage,

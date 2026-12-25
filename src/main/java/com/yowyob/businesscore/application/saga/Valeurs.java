@@ -1,5 +1,7 @@
 package com.yowyob.businesscore.application.saga;
 
+import com.yowyob.businesscore.application.error.ProblemException;
+
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -8,6 +10,7 @@ import java.util.UUID;
 /**
  * Conversions tolérantes des valeurs du {@code ContexteEtape} (sac d'{@code Object}) vers des types
  * Java. Le payload JSON d'une opération étant faiblement typé, ces helpers acceptent String/Number/UUID.
+ * Une valeur illisible est une erreur de l'appelant : elle ressort en 400, jamais en 500.
  */
 public final class Valeurs {
 
@@ -17,13 +20,21 @@ public final class Valeurs {
     public static UUID versUuid(Object valeur) {
         if (valeur == null) return null;
         if (valeur instanceof UUID u) return u;
-        return UUID.fromString(valeur.toString());
+        try {
+            return UUID.fromString(valeur.toString());
+        } catch (IllegalArgumentException e) {
+            throw ProblemException.badRequest("Identifiant invalide : " + valeur);
+        }
     }
 
     public static Integer versEntier(Object valeur) {
         if (valeur == null) return null;
         if (valeur instanceof Number n) return n.intValue();
-        return Integer.parseInt(valeur.toString());
+        try {
+            return Integer.parseInt(valeur.toString().trim());
+        } catch (NumberFormatException e) {
+            throw ProblemException.badRequest("Nombre entier attendu : " + valeur);
+        }
     }
 
     public static int versEntierOuDefaut(Object valeur, int defaut) {
@@ -35,7 +46,11 @@ public final class Valeurs {
         if (valeur == null) return null;
         if (valeur instanceof BigDecimal b) return b;
         if (valeur instanceof Number n) return BigDecimal.valueOf(n.doubleValue());
-        return new BigDecimal(valeur.toString());
+        try {
+            return new BigDecimal(valeur.toString().trim());
+        } catch (NumberFormatException e) {
+            throw ProblemException.badRequest("Nombre attendu : " + valeur);
+        }
     }
 
     public static String versTexteOuDefaut(Object valeur, String defaut) {

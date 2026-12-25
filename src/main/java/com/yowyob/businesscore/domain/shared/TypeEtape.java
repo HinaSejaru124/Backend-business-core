@@ -8,6 +8,10 @@ package com.yowyob.businesscore.domain.shared;
  * Contrat figé par le socle ; étendre le catalogue se fait par PR sur le socle.
  */
 public enum TypeEtape {
+    /** Montant = prix de l'offre × quantité, calculé côté serveur, jamais fourni par l'appelant. */
+    CALCULER_MONTANT,
+    /** Prend une place sur l'agenda de l'application ; rendue si une étape suivante échoue. */
+    RESERVER_CRENEAU,
     VERIFIER_STOCK,
     ENGAGER_STOCK,
     EVALUER_REGLES,

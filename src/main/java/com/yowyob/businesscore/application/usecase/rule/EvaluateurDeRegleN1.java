@@ -1,6 +1,7 @@
 // application/usecase/rule/EvaluateurDeRegleN1.java
 package com.yowyob.businesscore.application.usecase.rule;
 
+import com.yowyob.businesscore.application.saga.Valeurs;
 import com.yowyob.businesscore.domain.port.internal.ContexteEvaluation;
 import com.yowyob.businesscore.domain.port.internal.EffetAAppliquer;
 import com.yowyob.businesscore.domain.port.internal.EvaluateurDeRegle;
@@ -11,6 +12,8 @@ import com.yowyob.businesscore.domain.shared.Effet;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -21,6 +24,8 @@ import java.util.UUID;
  */
 @Component("evaluateurN1")
 public class EvaluateurDeRegleN1 implements EvaluateurDeRegle {
+
+    private static final BigDecimal CENT = BigDecimal.valueOf(100);
 
     private final RegistreDeRegles registre;
     private final EvaluateurConditionN1 evaluateurCondition;
@@ -55,6 +60,15 @@ public class EvaluateurDeRegleN1 implements EvaluateurDeRegle {
     }
 
     private EffetAAppliquer toEffet(RegleChargee regle, ContexteEvaluation contexte) {
+        BigDecimal montant = Valeurs.versDecimal(contexte.get("montant"));
+        BigDecimal remise = regle.effet() == Effet.AJUSTER ? evaluateurCondition.remise(regle.condition()) : null;
+        if (remise != null && montant != null) {
+            // Remise chiffrée : l'étape EVALUER_REGLES applique la nouvelle valeur au montant.
+            BigDecimal nouveau = montant.multiply(CENT.subtract(remise)).divide(CENT, 0, RoundingMode.HALF_UP);
+            return new EffetAAppliquer(regle.effet(), regle.id(),
+                    "Remise de " + remise.stripTrailingZeros().toPlainString().replace('.', ',') + " %",
+                    Map.of("ancienneValeur", montant, "nouvelleValeur", nouveau, "remisePourcent", remise));
+        }
         if (regle.effet() == Effet.AJUSTER) {
             // AJUSTER : on trace ancienne valeur dans les détails
             Object ancienne = contexte.get("valeurCible");
@@ -75,8 +89,9 @@ public class EvaluateurDeRegleN1 implements EvaluateurDeRegle {
             }
             return new EffetAAppliquer(regle.effet(), regle.id(), descriptionEffet(regle.effet()), details);
         }
+        String motif = regle.effet().estBloquant() ? evaluateurCondition.motifDeRefus(regle.condition()) : null;
         return new EffetAAppliquer(regle.effet(), regle.id(),
-                descriptionEffet(regle.effet()), Map.of());
+                motif != null ? motif : descriptionEffet(regle.effet()), Map.of());
     }
 
     private String descriptionEffet(Effet effet) {

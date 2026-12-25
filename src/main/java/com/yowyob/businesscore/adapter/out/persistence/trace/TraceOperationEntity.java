@@ -55,6 +55,8 @@ public class TraceOperationEntity implements Persistable<UUID> {
     @Column("resolu_le")
     private Instant resoluLe;
 
+    private String details;
+
     @Transient
     private boolean nouveau;
 
@@ -192,5 +194,13 @@ public class TraceOperationEntity implements Persistable<UUID> {
 
     public void setResoluLe(Instant resoluLe) {
         this.resoluLe = resoluLe;
+    }
+
+    public String getDetails() {
+        return details;
+    }
+
+    public void setDetails(String details) {
+        this.details = details;
     }
 }

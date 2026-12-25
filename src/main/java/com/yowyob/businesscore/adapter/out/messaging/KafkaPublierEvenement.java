@@ -27,6 +27,9 @@ import java.time.Duration;
  *       jamais bloquer ni faire échouer l'action métier appelante.</li>
  * </ul>
  * La publication d'événements est un effet de bord d'observabilité, pas une garantie transactionnelle.
+ *
+ * <p>L'envoi est <b>détaché</b> de l'appel : une commande ou une réservation n'attend jamais le broker.
+ * Après un échec, les envois sont suspendus une minute pour ne pas empiler des threads bloqués.
  */
 @Component
 public class KafkaPublierEvenement implements PublierEvenement {
@@ -35,10 +38,12 @@ public class KafkaPublierEvenement implements PublierEvenement {
 
     /** Plafond d'attente d'un envoi ; complète {@code max.block.ms} côté producer (voir KafkaConfig). */
     private static final Duration ENVOI_TIMEOUT = Duration.ofSeconds(5);
+    private static final long PAUSE_APRES_ECHEC_MS = 60_000;
 
     private final KafkaTemplate<String, String> kafka;
     private final ObjectMapper objectMapper;
     private final String topicPrefix;
+    private volatile long repriseA;
 
     public KafkaPublierEvenement(KafkaTemplate<String, String> kafka,
                                  ObjectMapper objectMapper,
@@ -50,16 +55,24 @@ public class KafkaPublierEvenement implements PublierEvenement {
 
     @Override
     public Mono<Void> publier(String type, Object charge) {
-        String topic = topicPrefix + "." + type;
+        return Mono.fromRunnable(() -> {
+            if (System.currentTimeMillis() >= repriseA) {
+                envoyer(topicPrefix + "." + type, charge).subscribe();
+            }
+        });
+    }
+
+    private Mono<Void> envoyer(String topic, Object charge) {
         return Mono.fromCallable(() -> objectMapper.writeValueAsString(charge))
                 // Supplier différé : kafka.send(...) n'est invoqué qu'à la souscription, sur boundedElastic.
                 .flatMap(json -> Mono.fromFuture(() -> kafka.send(topic, json)))
                 .subscribeOn(Schedulers.boundedElastic())
                 .timeout(ENVOI_TIMEOUT)
+                .then()
                 .onErrorResume(e -> {
-                    log.warn("Publication Kafka ignorée (broker indisponible ?) topic={} : {}", topic, e.toString());
+                    repriseA = System.currentTimeMillis() + PAUSE_APRES_ECHEC_MS;
+                    log.warn("Événement abandonné (broker indisponible ?) topic={} : {}", topic, e.toString());
                     return Mono.empty();
-                })
-                .then();
+                });
     }
 }

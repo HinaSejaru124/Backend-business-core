@@ -15,6 +15,8 @@ import java.util.Set;
  *   <li>{@link AuthSurface#API_CLE_SEULE} — même surface terminal, mais où le Bearer est délibérément
  *       <b>refusé</b> à l'application (un seul mode d'appel, sans ambiguïté) : pas de cadenas Swagger,
  *       seuls les headers {@code X-BC-*} sont documentés, marqués requis</li>
+ *   <li>{@link AuthSurface#PLATEFORME} — canal réservé au serveur Business Book : en-têtes
+ *       {@code X-BC-Platform-Key} et {@code X-BC-Tenant-Id}, documentés comme requis</li>
  *   <li>{@link AuthSurface#CONSOLE_JWT} — gestion de la plateforme (types métier, entreprises, clés,
  *       dashboard...), consommée par le front Business Core : Bearer uniquement</li>
  * </ul>
@@ -25,7 +27,8 @@ public final class AuthRouteClassifier {
         PUBLIC,
         CONSOLE_JWT,
         API_INTEGRATION,
-        API_CLE_SEULE
+        API_CLE_SEULE,
+        PLATEFORME
     }
 
     private static final Set<String> PUBLIC_EXACT = Set.of(
@@ -63,6 +66,9 @@ public final class AuthRouteClassifier {
                 : path;
         if (PUBLIC_EXACT.contains(normalise)) {
             return AuthSurface.PUBLIC;
+        }
+        if (normalise.startsWith("/v1/platform/")) {
+            return AuthSurface.PLATEFORME;
         }
         if (API_CLE_SEULE_EXACT.contains(normalise)) {
             return AuthSurface.API_CLE_SEULE;

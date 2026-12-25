@@ -20,4 +20,7 @@ public interface PersisterTrace {
     Mono<TraceOperation> trouverParCleIdempotence(String cleIdempotence);
 
     Flux<TraceOperation> listerParEntreprise(UUID entrepriseId);
+
+    /** Traces les plus récentes d'abord. */
+    Flux<TraceOperation> dernieres(UUID entrepriseId, int limite);
 }

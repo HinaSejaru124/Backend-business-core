@@ -4,12 +4,14 @@ import com.yowyob.businesscore.adapter.out.persistence.developer.DeveloperAccoun
 import com.yowyob.businesscore.application.billing.PlanCatalogue;
 import com.yowyob.businesscore.application.context.BusinessContext;
 import com.yowyob.businesscore.application.error.ProblemException;
+import com.yowyob.businesscore.domain.businesstype.VersionType;
 import com.yowyob.businesscore.domain.enterprise.Entreprise;
 import com.yowyob.businesscore.domain.enterprise.EntrepriseContrat;
 import com.yowyob.businesscore.domain.enterprise.EntrepriseProfil;
 import com.yowyob.businesscore.domain.enterprise.spi.DepotEntreprise;
 import com.yowyob.businesscore.domain.enterprise.spi.DepotEntrepriseContrat;
 import com.yowyob.businesscore.domain.enterprise.spi.DepotEntrepriseProfil;
+import com.yowyob.businesscore.domain.platform.spi.DepotPlateforme;
 import com.yowyob.businesscore.domain.port.out.JournaliserChangementSync;
 import com.yowyob.businesscore.domain.port.out.JournaliserChangementSync.OperationSync;
 import com.yowyob.businesscore.domain.port.out.JournaliserChangementSync.TypeEntiteSync;
@@ -42,6 +44,7 @@ public class EntrepriseService {
     private final DeveloperAccountRepository developerRepository;
     private final PlanCatalogue catalogue;
     private final OrganisationProvisioningService organisationProvisioningService;
+    private final DepotPlateforme plateforme;
 
     public EntrepriseService(DepotEntreprise depotEntreprise,
                              PersisterVersionType persisterVersionType,
@@ -51,7 +54,8 @@ public class EntrepriseService {
                              DepotEntrepriseProfil depotEntrepriseProfil,
                              DeveloperAccountRepository developerRepository,
                              PlanCatalogue catalogue,
-                             OrganisationProvisioningService organisationProvisioningService) {
+                             OrganisationProvisioningService organisationProvisioningService,
+                             DepotPlateforme plateforme) {
         this.depotEntreprise = depotEntreprise;
         this.persisterVersionType = persisterVersionType;
         this.persisterEntreprise = persisterEntreprise;
@@ -61,6 +65,7 @@ public class EntrepriseService {
         this.developerRepository = developerRepository;
         this.catalogue = catalogue;
         this.organisationProvisioningService = organisationProvisioningService;
+        this.plateforme = plateforme;
     }
 
     /**
@@ -75,7 +80,11 @@ public class EntrepriseService {
                     if (max < 0) {
                         return Mono.empty();
                     }
-                    return depotEntreprise.listerParTenant(ctx.tenantId()).count()
+                    // Les activités ouvertes depuis la plateforme n'entament pas le forfait du développeur.
+                    return Mono.zip(depotEntreprise.listerParTenant(ctx.tenantId())
+                                            .filter(e -> e.cycleVie() != CycleVie.FERMEE).count(),
+                                    plateforme.compter())
+                            .map(t -> t.getT1() - t.getT2())
                             .flatMap(n -> n >= max
                                     ? Mono.error(ProblemException.unprocessable(
                                             "Limite d'applications atteinte pour le forfait "
@@ -112,23 +121,24 @@ public class EntrepriseService {
                         .flatMap(version -> {
                             version.verifierAppartenance(ctx.tenantId());
                             return organisationProvisioningService.rattacherExistante(organizationId, nom)
-                                    .flatMap(refs -> {
-                                        Entreprise entreprise = Entreprise.creer(
-                                                        ctx.tenantId(), version.typeMetierId(), version.id(),
-                                                        version.numero(), refs.organizationId(), nom)
-                                                .avecReferencesKernel(
-                                                        refs.businessActorId(), refs.organizationId(), refs.agencyId());
-                                        return depotEntreprise.sauvegarder(entreprise)
-                                                .flatMap(saved -> depotEntrepriseContrat
-                                                        .sauvegarder(EntrepriseContrat.vierge(
-                                                                saved.id(), saved.tenantId(), Instant.now()))
-                                                        .thenReturn(saved))
-                                                .flatMap(saved -> depotEntrepriseProfil
-                                                        .sauvegarder(EntrepriseProfil.vierge(saved.id(), saved.tenantId(), Instant.now()))
-                                                        .thenReturn(saved))
-                                                .flatMap(saved -> journaliser(saved, OperationSync.CREATE));
-                                    });
+                                    .flatMap(refs -> enregistrerNouvelle(version, refs, nom, ctx));
                         })));
+    }
+
+    /** Enregistre l'application avec son contrat et sa fiche vierges. Aucun appel kernel. */
+    public Mono<Entreprise> enregistrerNouvelle(VersionType version, OrganisationProvisioningService.RefsKernel refs,
+                                                String nom, BusinessContext ctx) {
+        Entreprise entreprise = Entreprise.creer(ctx.tenantId(), version.typeMetierId(), version.id(),
+                        version.numero(), refs.organizationId(), nom)
+                .avecReferencesKernel(refs.businessActorId(), refs.organizationId(), refs.agencyId());
+        return depotEntreprise.sauvegarder(entreprise)
+                .flatMap(saved -> depotEntrepriseContrat
+                        .sauvegarder(EntrepriseContrat.vierge(saved.id(), saved.tenantId(), Instant.now()))
+                        .thenReturn(saved))
+                .flatMap(saved -> depotEntrepriseProfil
+                        .sauvegarder(EntrepriseProfil.vierge(saved.id(), saved.tenantId(), Instant.now()))
+                        .thenReturn(saved))
+                .flatMap(saved -> journaliser(saved, OperationSync.CREATE));
     }
 
     /** Résout l'organisation kernel de l'entreprise du développeur courant ; erreur explicite si absente. */

@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+      Feature : plateforme — ce qu'il faut à une plateforme maîtresse (Business Book) pour faire tourner
+      l'activité d'un commerçant : lien organisation / application, agenda, réservations, et détail
+      complet conservé dans la trace d'une opération. Préfixe d'IDs : plat-xxx.
+      Tables tenant-owned -> tenant_id + RLS (copie exacte du snippet socle, Barrière 3).
+    -->
+
+    <changeSet id="plat-001-activation" author="feature-plateforme">
+        <createTable tableName="activation_plateforme">
+            <column name="entreprise_id" type="uuid">
+                <constraints primaryKey="true" nullable="false"
+                             foreignKeyName="fk_activation_entreprise" references="entreprise(id)"/>
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="modele" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="activee_le" type="timestamptz" defaultValueComputed="now()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <!-- Une organisation n'a qu'une activité ouverte sur la plateforme -->
+        <addUniqueConstraint tableName="activation_plateforme" columnNames="tenant_id, organization_id"
+                             constraintName="uq_activation_organisation"/>
+
+        <rollback>
+            <sql>DROP TABLE IF EXISTS activation_plateforme;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="plat-002-agenda-plage" author="feature-plateforme">
+        <createTable tableName="agenda_plage">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="entreprise_id" type="uuid">
+                <constraints nullable="false" foreignKeyName="fk_agenda_plage_entreprise" references="entreprise(id)"/>
+            </column>
+            <!-- 1 = lundi … 7 = dimanche -->
+            <column name="jour" type="int">
+                <constraints nullable="false"/>
+            </column>
+            <column name="debut" type="time">
+                <constraints nullable="false"/>
+            </column>
+            <column name="fin" type="time">
+                <constraints nullable="false"/>
+            </column>
+            <column name="pas_minutes" type="int">
+                <constraints nullable="false"/>
+            </column>
+            <column name="places" type="int">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="agenda_plage" indexName="idx_agenda_plage_entreprise">
+            <column name="entreprise_id"/>
+        </createIndex>
+        <rollback>
+            <sql>DROP TABLE IF EXISTS agenda_plage;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="plat-003-reservation" author="feature-plateforme">
+        <createTable tableName="reservation">
+            <column name="id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="entreprise_id" type="uuid">
+                <constraints nullable="false" foreignKeyName="fk_reservation_entreprise" references="entreprise(id)"/>
+            </column>
+            <!-- Référence logique : une réservation peut ne viser aucune offre (une table) -->
+            <column name="offre_id" type="uuid"/>
+            <column name="debut" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="fin" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="places" type="int">
+                <constraints nullable="false"/>
+            </column>
+            <column name="statut" type="varchar(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="creee_le" type="timestamptz" defaultValueComputed="now()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="annulee_le" type="timestamptz"/>
+        </createTable>
+        <createIndex tableName="reservation" indexName="idx_reservation_entreprise_debut">
+            <column name="entreprise_id"/>
+            <column name="debut"/>
+        </createIndex>
+        <rollback>
+            <sql>DROP TABLE IF EXISTS reservation;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="plat-004-rls" author="feature-plateforme">
+        <sql splitStatements="true" endDelimiter=";">
+            ALTER TABLE activation_plateforme ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE activation_plateforme FORCE ROW LEVEL SECURITY;
+            CREATE POLICY tenant_isolation ON activation_plateforme
+                USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid)
+                WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid);
+            ALTER TABLE agenda_plage ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE agenda_plage FORCE ROW LEVEL SECURITY;
+            CREATE POLICY tenant_isolation ON agenda_plage
+                USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid)
+                WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid);
+            ALTER TABLE reservation ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE reservation FORCE ROW LEVEL SECURITY;
+            CREATE POLICY tenant_isolation ON reservation
+                USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid)
+                WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid);
+        </sql>
+        <rollback>
+            <sql>
+                DROP POLICY IF EXISTS tenant_isolation ON reservation;
+                DROP POLICY IF EXISTS tenant_isolation ON agenda_plage;
+                DROP POLICY IF EXISTS tenant_isolation ON activation_plateforme;
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <!-- Le rejeu d'une opération (même clé d'idempotence) doit rendre le même résultat que la première fois -->
+    <changeSet id="plat-005-trace-details" author="feature-plateforme">
+        <addColumn tableName="trace_operation">
+            <column name="details" type="text"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="trace_operation" columnName="details"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

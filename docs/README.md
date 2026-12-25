@@ -11,6 +11,8 @@ façade hexagonale au-dessus du kernel RT-Comops.
 - [Sécurité — défense en profondeur](architecture/securite-defense-profondeur.md) — isolation multi-tenant, RLS, secrets.
 - [Authentification — trois flux](architecture/authentification-trois-flux.md) — développeur (JWT délégué),
   backend terminal (clé API business), acteur métier (identité KCore) : mécanismes, surfaces, schémas.
+- [Business Book, plateforme maîtresse](architecture/plateforme-business-book.md) — activation d'un commerçant,
+  canal entre serveurs, commandes, réservations et règles.
 
 ### Décisions d'architecture — ADR (le « pourquoi »)
 - [ADR-001 — Spring Boot 4 réactif](adr/ADR-001-spring-boot-4-reactif.md)

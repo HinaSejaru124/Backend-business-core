@@ -1,6 +1,7 @@
 package com.yowyob.businesscore.infrastructure.config;
 
 import com.yowyob.businesscore.adapter.in.security.ApiKeyAuthenticationConverter;
+import com.yowyob.businesscore.adapter.in.security.PlateformeAuthenticationConverter;
 import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
@@ -44,6 +45,7 @@ public class BcClientIdHeaderOperationCustomizer implements OperationCustomizer 
             case PUBLIC, CONSOLE_JWT -> operation;
             case API_INTEGRATION -> documenterIntegration(operation);
             case API_CLE_SEULE -> documenterCleSeule(operation);
+            case PLATEFORME -> documenterPlateforme(operation);
         };
     }
 
@@ -72,6 +74,16 @@ public class BcClientIdHeaderOperationCustomizer implements OperationCustomizer 
         addHeaderIfAbsent(operation, API_KEY_HEADER,
                 "Secret de la clé de l'application ciblée. À utiliser avec X-BC-Client-Id.",
                 null, true);
+        return operation;
+    }
+
+    /** Canal entre serveurs : la clé partagée et l'espace du commerçant, jamais un Bearer. */
+    private io.swagger.v3.oas.models.Operation documenterPlateforme(io.swagger.v3.oas.models.Operation operation) {
+        retirerBearerSecurity(operation);
+        addHeaderIfAbsent(operation, PlateformeAuthenticationConverter.HEADER_CLE,
+                "Clé partagée entre Business Book et Business Core (BC_PLATFORM_KEY).", null, true);
+        addHeaderIfAbsent(operation, PlateformeAuthenticationConverter.HEADER_TENANT,
+                "Espace (tenant kernel) du commerçant.", "00000000-0000-0000-0000-000000000000", true);
         return operation;
     }
 

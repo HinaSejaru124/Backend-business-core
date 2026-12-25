@@ -2,6 +2,7 @@ package com.yowyob.businesscore.application.saga.etape;
 
 import com.yowyob.businesscore.application.error.ProblemException;
 import com.yowyob.businesscore.application.saga.ClesContexte;
+import com.yowyob.businesscore.application.saga.Valeurs;
 import com.yowyob.businesscore.application.usecase.rule.GestionnaireEffets;
 import com.yowyob.businesscore.domain.port.internal.ContexteEtape;
 import com.yowyob.businesscore.domain.port.internal.ContexteEvaluation;
@@ -9,10 +10,13 @@ import com.yowyob.businesscore.domain.port.internal.EffetAAppliquer;
 import com.yowyob.businesscore.domain.port.internal.EvaluateurDeRegle;
 import com.yowyob.businesscore.domain.port.internal.ExecuteurDEtape;
 import com.yowyob.businesscore.domain.shared.Declencheur;
+import com.yowyob.businesscore.domain.shared.Effet;
 import com.yowyob.businesscore.domain.shared.TypeEtape;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
+import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,9 +64,35 @@ public class EvaluerReglesExecuteur implements ExecuteurDEtape {
                     }
                     // Effets non bloquants appliqués (audit AJUSTER, événement ALERTER, cascade DEROGER),
                     // puis on conserve la liste dans le contexte pour la trace.
-                    return gestionnaireEffets.appliquerNonBloquants(effets, rolesDe(contexte))
-                            .thenReturn(contexte.avec(ClesContexte.RESULTAT_REGLES, effets));
+                    List<EffetAAppliquer> retenus = garderLaMeilleureRemise(effets);
+                    return gestionnaireEffets.appliquerNonBloquants(retenus, rolesDe(contexte))
+                            .thenReturn(appliquerRemise(contexte, retenus)
+                                    .avec(ClesContexte.RESULTAT_REGLES, retenus));
                 });
+    }
+
+    /** Les remises ne se cumulent pas : si plusieurs règles en accordent une, la plus forte l'emporte. */
+    private static List<EffetAAppliquer> garderLaMeilleureRemise(List<EffetAAppliquer> effets) {
+        EffetAAppliquer meilleure = effets.stream().filter(EvaluerReglesExecuteur::estRemise)
+                .min(Comparator.comparing(EvaluerReglesExecuteur::nouveauMontant)).orElse(null);
+        return effets.stream().filter(e -> !estRemise(e) || e == meilleure).toList();
+    }
+
+    private static ContexteEtape appliquerRemise(ContexteEtape contexte, List<EffetAAppliquer> effets) {
+        return effets.stream().filter(EvaluerReglesExecuteur::estRemise).findFirst()
+                .map(remise -> contexte
+                        .avec(ClesContexte.MONTANT_AVANT_REMISE, remise.details().get("ancienneValeur"))
+                        .avec(ClesContexte.REMISE_POURCENT, remise.details().get("remisePourcent"))
+                        .avec(ClesContexte.MONTANT, nouveauMontant(remise)))
+                .orElse(contexte);
+    }
+
+    private static boolean estRemise(EffetAAppliquer effet) {
+        return effet.effet() == Effet.AJUSTER && effet.details().containsKey("remisePourcent");
+    }
+
+    private static BigDecimal nouveauMontant(EffetAAppliquer remise) {
+        return Valeurs.versDecimal(remise.details().get("nouvelleValeur"));
     }
 
     @SuppressWarnings("unchecked")

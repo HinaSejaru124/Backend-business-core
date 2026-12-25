@@ -53,6 +53,11 @@ businesscore:
       allowed-origins: ${BC_CORS_ORIGINS:*}
   events:
     topic-prefix: business-core
+  # Plateforme maîtresse (Business Book). La même clé est donnée aux deux serveurs ; vide = canal fermé.
+  platform:
+    key: ${BC_PLATFORM_KEY:}
+    # Fuseau des horaires de réservation (jours d'ouverture, « aujourd'hui »).
+    zone: ${BC_PLATFORM_ZONE:Africa/Douala}
   billing:
     # Quota mensuel de requêtes par plan (quota-mensuel < 0 => illimité).
     # prix-mensuel : montant facturé théorique (console admin). L'encaissement réel reste géré par

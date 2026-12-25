@@ -20,6 +20,9 @@ services:
       KERNEL_CLIENT_ID: ${KERNEL_CLIENT_ID:-}
       KERNEL_CLIENT_SECRET: ${KERNEL_CLIENT_SECRET:-}
       BC_ENCRYPTION_KEY: ${BC_ENCRYPTION_KEY}
+      # Clé partagée avec le serveur Business Book ; vide = canal /v1/platform fermé
+      BC_PLATFORM_KEY: ${BC_PLATFORM_KEY:-}
+      BC_PLATFORM_ZONE: ${BC_PLATFORM_ZONE:-Africa/Douala}
       BC_CORS_ORIGINS: ${BC_CORS_ORIGINS:-*}
       BC_ADMIN_EMAILS: ${BC_ADMIN_EMAILS:-}
       # Paiement (changement de forfait). BC_PAYMENT_CALLBACK_BASE_URL DOIT être une URL publique :

@@ -27,4 +27,14 @@ public record ContexteEtape(Map<String, Object> donnees) {
         copie.put(cle, valeur);
         return new ContexteEtape(copie);
     }
+
+    /** Retourne un nouveau contexte privé de cette donnée (immuable). */
+    public ContexteEtape sans(String cle) {
+        if (!donnees.containsKey(cle)) {
+            return this;
+        }
+        Map<String, Object> copie = new HashMap<>(donnees);
+        copie.remove(cle);
+        return new ContexteEtape(copie);
+    }
 }

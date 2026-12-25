@@ -12,6 +12,7 @@ import com.yowyob.businesscore.domain.operation.spi.EntrepriseResolue;
 import com.yowyob.businesscore.domain.operation.spi.PersisterOperation;
 import com.yowyob.businesscore.domain.operation.spi.ResoudreEntreprise;
 import com.yowyob.businesscore.domain.port.internal.ContexteEtape;
+import com.yowyob.businesscore.domain.port.internal.EffetAAppliquer;
 import com.yowyob.businesscore.domain.port.internal.HorlogeSysteme;
 import com.yowyob.businesscore.domain.port.internal.PlanificateurDOperation;
 import com.yowyob.businesscore.domain.port.out.PublierEvenement;
@@ -94,16 +95,21 @@ public class ExecuterOperationService {
 
         // Rejeu : si une trace existe déjà pour cette clé (RLS isole le tenant), on renvoie son résultat.
         return persisterTrace.trouverParCleIdempotence(cle)
-                .flatMap(this::rejouer)
+                .flatMap(trace -> rejouer(trace, entrepriseId, nom))
                 .switchIfEmpty(Mono.defer(() -> executerSousVerrou(entrepriseId, nom, cle, parametres, ctx)));
     }
 
     // ─── Rejeu d'une trace existante (idempotence séquentielle) ───────────
 
-    private Mono<ResultatExecution> rejouer(TraceOperation trace) {
+    private Mono<ResultatExecution> rejouer(TraceOperation trace, UUID entrepriseId, String nom) {
+        if (!trace.entrepriseId().equals(entrepriseId) || !trace.operationNom().equalsIgnoreCase(nom)) {
+            return Mono.error(ProblemException.conflict(
+                    "Cette clé d'idempotence a déjà servi pour une autre opération.")
+                    .violatedRule("IDEMPOTENCE_CLE_REUTILISEE"));
+        }
         return switch (trace.statut()) {
             case COMPLETEE -> Mono.just(new ResultatExecution(
-                    StatutTrace.COMPLETEE, trace.id(), trace.transactionKernelId(), Map.of()));
+                    StatutTrace.COMPLETEE, trace.id(), trace.transactionKernelId(), lireDetails(trace)));
             case EN_COURS -> Mono.just(new ResultatExecution(
                     StatutTrace.EN_COURS, trace.id(), null, Map.of()));
             case COMPENSEE -> Mono.error(ProblemException.conflict(
@@ -140,6 +146,9 @@ public class ExecuterOperationService {
         return resoudreEntreprise.resoudre(entrepriseId)
                 .switchIfEmpty(Mono.error(ProblemException.notFound(
                         "Application introuvable : " + entrepriseId)))
+                .flatMap(entreprise -> entreprise.active() ? Mono.just(entreprise)
+                        : Mono.error(ProblemException.conflict("Cette activité est en pause : aucune opération n'est possible.")
+                                .violatedRule("ENTREPRISE_NON_ACTIVE")))
                 .flatMap(entreprise -> persisterOperation
                         .trouverParVersionEtNom(entreprise.versionTypeId(), nom)
                         .switchIfEmpty(Mono.error(ProblemException.notFound(
@@ -180,6 +189,7 @@ public class ExecuterOperationService {
         Map<String, Object> donnees = new HashMap<>();
         if (parametres != null) {
             donnees.putAll(parametres);
+            donnees.keySet().removeAll(ClesContexte.CALCULEES);
         }
         donnees.put(ClesContexte.TENANT_ID, ctx.tenantId());
         donnees.put(ClesContexte.ENTREPRISE_ID, entreprise.entrepriseId());
@@ -208,13 +218,14 @@ public class ExecuterOperationService {
                             resultat.contexte().get(ClesContexte.TRANSACTION_KERNEL_ID));
 
                     if (resultat.succes()) {
+                        Map<String, Object> details = details(resultat.contexte());
                         TraceOperation trace = TraceOperation.demarrer(
                                         tenantId, entreprise.entrepriseId(), definition.id(),
                                         definition.nom(), cle, maintenant)
-                                .completer(transactionKernelId, resultatRegles, maintenant);
+                                .completer(transactionKernelId, resultatRegles, maintenant)
+                                .avecDetails(serialiser(details));
                         return persisterTrace.sauvegarder(trace).map(sauvee -> new ResultatExecution(
-                                StatutTrace.COMPLETEE, sauvee.id(), transactionKernelId,
-                                details(resultat.contexte())));
+                                StatutTrace.COMPLETEE, sauvee.id(), transactionKernelId, details));
                     }
 
                     if (transactionKernelId != null) {
@@ -259,12 +270,47 @@ public class ExecuterOperationService {
 
     private Map<String, Object> details(ContexteEtape contexte) {
         Map<String, Object> details = new HashMap<>();
+        ajouter(details, contexte, ClesContexte.OFFRE_ID);
+        ajouter(details, contexte, ClesContexte.QUANTITE);
+        ajouter(details, contexte, ClesContexte.PRIX_UNITAIRE);
         ajouter(details, contexte, ClesContexte.MONTANT);
+        ajouter(details, contexte, ClesContexte.MONTANT_AVANT_REMISE);
+        ajouter(details, contexte, ClesContexte.REMISE_POURCENT);
         ajouter(details, contexte, ClesContexte.DEVISE);
         ajouter(details, contexte, ClesContexte.MOUVEMENT_ID);
         ajouter(details, contexte, ClesContexte.DOCUMENT_ID);
         ajouter(details, contexte, ClesContexte.STOCK);
+        ajouter(details, contexte, ClesContexte.RESERVATION_ID);
+        if (contexte.get(ClesContexte.RESERVATION_ID) != null) {
+            ajouter(details, contexte, ClesContexte.CRENEAU);
+            ajouter(details, contexte, ClesContexte.CRENEAU_FIN);
+        }
+        if (contexte.get(ClesContexte.RESULTAT_REGLES) instanceof List<?> effets && !effets.isEmpty()) {
+            details.put("regles", effets.stream().filter(EffetAAppliquer.class::isInstance).map(EffetAAppliquer.class::cast)
+                    .map(e -> Map.of("effet", e.effet().name(), "message", e.message() == null ? "" : e.message()))
+                    .toList());
+        }
         return details;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> lireDetails(TraceOperation trace) {
+        if (trace.details() == null || trace.details().isBlank()) {
+            return Map.of();
+        }
+        try {
+            return objectMapper.readValue(trace.details(), Map.class);
+        } catch (RuntimeException illisible) {
+            return Map.of();
+        }
+    }
+
+    private String serialiser(Object valeur) {
+        try {
+            return objectMapper.writeValueAsString(valeur);
+        } catch (RuntimeException erreurSerialisation) {
+            return null;
+        }
     }
 
     private void ajouter(Map<String, Object> details, ContexteEtape contexte, String cle) {
@@ -292,10 +338,6 @@ public class ExecuterOperationService {
         if (!(effets instanceof List<?> liste) || liste.isEmpty()) {
             return null;
         }
-        try {
-            return objectMapper.writeValueAsString(liste);
-        } catch (RuntimeException erreurSerialisation) {
-            return null;
-        }
+        return serialiser(liste);
     }
 }

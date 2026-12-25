@@ -51,6 +51,7 @@ import org.springframework.context.annotation.Configuration;
                 @Tag(name = "Applications", description = "Instances de métier (niveau Application)"),
                 @Tag(name = "Opérations", description = "Exécution des actes métier"),
                 @Tag(name = "Consultation", description = "Transactions et traces"),
+                @Tag(name = "Plateforme", description = "Canal réservé au serveur Business Book"),
                 @Tag(name = "Santé", description = "Sondes de disponibilité")
         }
 )

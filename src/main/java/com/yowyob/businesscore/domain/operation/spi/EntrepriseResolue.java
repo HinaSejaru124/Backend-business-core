@@ -10,6 +10,10 @@ import java.util.UUID;
 public record EntrepriseResolue(
         UUID entrepriseId,
         UUID versionTypeId,
-        UUID organizationId
+        UUID organizationId,
+        boolean active          // faux si l'application est suspendue ou fermée : plus aucune opération
 ) {
+    public EntrepriseResolue(UUID entrepriseId, UUID versionTypeId, UUID organizationId) {
+        this(entrepriseId, versionTypeId, organizationId, true);
+    }
 }

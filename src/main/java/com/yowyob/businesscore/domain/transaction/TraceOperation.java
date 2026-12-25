@@ -30,7 +30,8 @@ public record TraceOperation(
         String codeErreur,          // renseigné si COMPENSEE : la règle/cause violée (ex. ProblemException.violatedRule)
         String messageErreur,       // renseigné si COMPENSEE : message lisible, pour diagnostic côté application cliente
         Instant creeLe,
-        Instant resoluLe            // null tant que EN_COURS
+        Instant resoluLe,           // null tant que EN_COURS
+        String details              // JSON du résultat rendu à l'appelant, renvoyé tel quel lors d'un rejeu
 ) {
 
     public TraceOperation {
@@ -51,14 +52,21 @@ public record TraceOperation(
                                           String operationNom, String cleIdempotence, Instant maintenant) {
         return new TraceOperation(
                 UUID.randomUUID(), tenantId, entrepriseId, operationId, operationNom,
-                cleIdempotence, null, StatutTrace.EN_COURS, null, null, null, maintenant, null);
+                cleIdempotence, null, StatutTrace.EN_COURS, null, null, null, maintenant, null, null);
     }
 
     /** Transition : opération terminée avec succès → COMPLETEE, horodatée. */
     public TraceOperation completer(UUID transactionKernelId, String resultatRegles, Instant maintenant) {
         return new TraceOperation(id, tenantId, entrepriseId, operationId, operationNom,
                 cleIdempotence, transactionKernelId, StatutTrace.COMPLETEE, resultatRegles,
-                null, null, creeLe, maintenant);
+                null, null, creeLe, maintenant, details);
+    }
+
+    /** Conserve le résultat rendu à l'appelant, pour qu'un rejeu réponde exactement la même chose. */
+    public TraceOperation avecDetails(String nouveauxDetails) {
+        return new TraceOperation(id, tenantId, entrepriseId, operationId, operationNom,
+                cleIdempotence, transactionKernelId, statut, resultatRegles,
+                codeErreur, messageErreur, creeLe, resoluLe, nouveauxDetails);
     }
 
     /**
@@ -71,7 +79,7 @@ public record TraceOperation(
                                     String codeErreur, String messageErreur, Instant maintenant) {
         return new TraceOperation(id, tenantId, entrepriseId, operationId, operationNom,
                 cleIdempotence, transactionKernelId, StatutTrace.COMPENSEE, resultatRegles,
-                codeErreur, messageErreur, creeLe, maintenant);
+                codeErreur, messageErreur, creeLe, maintenant, details);
     }
 
     public boolean estResolue() {

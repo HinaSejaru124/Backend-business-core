@@ -46,13 +46,20 @@ public class TracePersistenceAdapter implements PersisterTrace {
         return repository.findByEntrepriseId(entrepriseId).map(this::versDomaine);
     }
 
+    @Override
+    public Flux<TraceOperation> dernieres(UUID entrepriseId, int limite) {
+        return repository.dernieres(entrepriseId, limite).map(this::versDomaine);
+    }
+
     // ─── Mapping ──────────────────────────────────────────────────────────
 
     private TraceOperationEntity versEntityNouveau(TraceOperation t) {
-        return TraceOperationEntity.nouveau(
+        TraceOperationEntity entity = TraceOperationEntity.nouveau(
                 t.id(), t.tenantId(), t.entrepriseId(), t.operationId(), t.operationNom(),
                 t.cleIdempotence(), t.transactionKernelId(), t.statut().name(),
                 t.resultatRegles(), t.codeErreur(), t.messageErreur(), t.creeLe(), t.resoluLe());
+        entity.setDetails(t.details());
+        return entity;
     }
 
     private TraceOperationEntity appliquer(TraceOperationEntity e, TraceOperation t) {
@@ -62,6 +69,7 @@ public class TracePersistenceAdapter implements PersisterTrace {
         e.setCodeErreur(t.codeErreur());
         e.setMessageErreur(t.messageErreur());
         e.setResoluLe(t.resoluLe());
+        e.setDetails(t.details());
         return e;
     }
 
@@ -69,6 +77,7 @@ public class TracePersistenceAdapter implements PersisterTrace {
         return new TraceOperation(
                 e.getId(), e.getTenantId(), e.getEntrepriseId(), e.getOperationId(), e.getOperationNom(),
                 e.getCleIdempotence(), e.getTransactionKernelId(), StatutTrace.valueOf(e.getStatut()),
-                e.getResultatRegles(), e.getCodeErreur(), e.getMessageErreur(), e.getCreeLe(), e.getResoluLe());
+                e.getResultatRegles(), e.getCodeErreur(), e.getMessageErreur(), e.getCreeLe(), e.getResoluLe(),
+                e.getDetails());
     }
 }

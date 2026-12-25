@@ -2,6 +2,7 @@ package com.yowyob.businesscore.adapter.in.security;
 
 import com.yowyob.businesscore.adapter.out.persistence.requestlog.RequeteLogWriter;
 import com.yowyob.businesscore.application.context.BusinessContext;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.web.server.ServerWebExchange;
@@ -26,7 +27,8 @@ import java.util.UUID;
  *
  * <p>Se positionne comme {@link UsageTrackingWebFilter} mais filtre sur le cas complémentaire (principal
  * {@link BusinessContext} dont l'authentification n'est PAS {@link ApiKeyAuthenticationToken}), pour ne
- * jamais journaliser deux fois la même requête.
+ * jamais journaliser deux fois la même requête. Les simples lectures de la plateforme maîtresse (un visiteur
+ * qui regarde les créneaux libres) ne sont pas journalisées : elles noieraient les actions du développeur.
  */
 public class DesignTimeAuditWebFilter implements WebFilter {
 
@@ -55,6 +57,8 @@ public class DesignTimeAuditWebFilter implements WebFilter {
                         .map(securityContext -> securityContext.getAuthentication())
                         .filter(auth -> auth != null && auth.isAuthenticated()
                                 && !(auth instanceof ApiKeyAuthenticationToken)
+                                && !(auth instanceof PlateformeAuthenticationToken
+                                        && HttpMethod.GET.equals(exchange.getRequest().getMethod()))
                                 && auth.getPrincipal() instanceof BusinessContext)
                         .map(auth -> (BusinessContext) auth.getPrincipal())
                         .flatMap(ctx -> journaliser(ctx, exchange, debut))

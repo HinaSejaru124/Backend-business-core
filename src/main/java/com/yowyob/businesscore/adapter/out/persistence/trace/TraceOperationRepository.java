@@ -19,6 +19,9 @@ public interface TraceOperationRepository
 
     Flux<TraceOperationEntity> findByEntrepriseId(UUID entrepriseId);
 
+    @Query("SELECT * FROM trace_operation WHERE entreprise_id = :entrepriseId ORDER BY cree_le DESC LIMIT :limite")
+    Flux<TraceOperationEntity> dernieres(UUID entrepriseId, int limite);
+
     /** Opération la plus exécutée sur la fenêtre (dashboard — "top opérations"). */
     record TopOperationRow(String operationNom, Long total) {
     }

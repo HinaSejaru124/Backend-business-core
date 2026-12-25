@@ -48,7 +48,8 @@ public class EntreprisePersistenceAdapter implements DepotEntreprise, ResoudreEn
     @Override
     public Mono<EntrepriseResolue> resoudre(UUID entrepriseId) {
         return repository.findById(entrepriseId)
-                .map(e -> new EntrepriseResolue(e.getId(), e.getVersionTypeId(), e.getOrganizationId()));
+                .map(e -> new EntrepriseResolue(e.getId(), e.getVersionTypeId(), e.getOrganizationId(),
+                        CycleVie.ACTIVE.name().equals(e.getCycleVie())));
     }
 
     @Override
