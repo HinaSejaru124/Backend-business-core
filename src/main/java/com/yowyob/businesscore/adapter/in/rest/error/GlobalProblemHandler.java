@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.support.WebExchangeBindException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.ServerWebInputException;
 
@@ -109,6 +110,18 @@ public class GlobalProblemHandler {
                 return Mono.just(ResponseEntity.badRequest()
                                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                                 .body(problem));
+        }
+
+        /** Adresse inconnue, méthode ou format non pris en charge : le statut prévu par le framework, pas un 500. */
+        @ExceptionHandler(ResponseStatusException.class)
+        public Mono<ResponseEntity<ProblemDetail>> handleStatut(ResponseStatusException ex,
+                        ServerWebExchange exchange) {
+                if (exchange.getResponse().isCommitted()) {
+                        return Mono.empty();
+                }
+                return Mono.just(ResponseEntity.status(ex.getStatusCode())
+                                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                                .body(ex.getBody()));
         }
 
         /**

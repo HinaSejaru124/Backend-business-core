@@ -14,7 +14,7 @@ import java.util.UUID;
  * <p>Une valeur absolue par (développeur, mois), TTL ~40 j. En cas d'absence (éviction / démarrage /
  * nouveau mois), {@code QuotaService} la reconstruit depuis la base ({@code api_key_usage_daily} +
  * compteurs live du jour) puis {@link #initialiser} la pose ; elle est ensuite maintenue par
- * {@link #incrementer}. Le comptage ne doit jamais faire échouer une requête (best-effort).
+ * {@link #incrementer}. Sans Redis, le compteur est « absent » : le quota est relu en base à chaque fois. Le comptage ne doit jamais faire échouer une requête (best-effort).
  */
 @Component
 public class QuotaMensuelCompteur {
@@ -23,28 +23,29 @@ public class QuotaMensuelCompteur {
     private static final Duration TTL = Duration.ofDays(40);
 
     private final ReactiveStringRedisTemplate redis;
+    private final EtatRedis etat;
 
-    public QuotaMensuelCompteur(ReactiveStringRedisTemplate redis) {
+    public QuotaMensuelCompteur(ReactiveStringRedisTemplate redis, EtatRedis etat) {
         this.redis = redis;
+        this.etat = etat;
     }
 
     /** Valeur courante, ou {@link Mono#empty()} si le compteur n'existe pas encore. */
     public Mono<Long> lire(UUID developerId, YearMonth mois) {
-        return redis.opsForValue().get(cle(developerId, mois)).map(Long::parseLong);
+        return etat.ou(() -> redis.opsForValue().get(cle(developerId, mois)).map(Long::parseLong), Mono::empty);
     }
 
     /** Pose la valeur de base seulement si le compteur est absent (idempotent, sans écraser). */
     public Mono<Boolean> initialiser(UUID developerId, YearMonth mois, long base) {
-        return redis.opsForValue().setIfAbsent(cle(developerId, mois), Long.toString(base), TTL)
-                .onErrorReturn(Boolean.FALSE);
+        return etat.ou(() -> redis.opsForValue().setIfAbsent(cle(developerId, mois), Long.toString(base), TTL),
+                () -> Mono.just(Boolean.FALSE));
     }
 
     /** Incrémente d'une unité et prolonge le TTL (best-effort). */
     public Mono<Long> incrementer(UUID developerId, YearMonth mois) {
         String k = cle(developerId, mois);
-        return redis.opsForValue().increment(k)
-                .flatMap(v -> redis.expire(k, TTL).thenReturn(v))
-                .onErrorResume(ex -> Mono.empty());
+        return etat.ou(() -> redis.opsForValue().increment(k)
+                .flatMap(v -> redis.expire(k, TTL).thenReturn(v)), Mono::empty);
     }
 
     private static String cle(UUID developerId, YearMonth mois) {

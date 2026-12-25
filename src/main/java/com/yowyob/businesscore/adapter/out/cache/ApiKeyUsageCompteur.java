@@ -1,5 +1,6 @@
 package com.yowyob.businesscore.adapter.out.cache;
 
+import com.yowyob.businesscore.adapter.out.persistence.apikey.ApiKeyUsageDailyRepository;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -15,6 +16,9 @@ import java.util.UUID;
  *
  * <p>Les compteurs portent une valeur absolue pour le jour courant (monotone), avec un TTL de quelques
  * jours pour l'auto-nettoyage. Le flush réécrit cette valeur absolue en base (idempotent).
+ *
+ * <p>Sans Redis, chaque requête est comptée directement dans la ligne du jour en base : plus lent, mais le
+ * quota et les tableaux de bord restent justes.
  */
 @Component
 public class ApiKeyUsageCompteur {
@@ -24,9 +28,13 @@ public class ApiKeyUsageCompteur {
     private static final Duration TTL = Duration.ofDays(3);
 
     private final ReactiveStringRedisTemplate redis;
+    private final EtatRedis etat;
+    private final ApiKeyUsageDailyRepository base;
 
-    public ApiKeyUsageCompteur(ReactiveStringRedisTemplate redis) {
+    public ApiKeyUsageCompteur(ReactiveStringRedisTemplate redis, EtatRedis etat, ApiKeyUsageDailyRepository base) {
         this.redis = redis;
+        this.etat = etat;
+        this.base = base;
     }
 
     /** Instantané d'un compteur journalier (pour le flush vers la base). */
@@ -48,14 +56,14 @@ public class ApiKeyUsageCompteur {
                 : Mono.empty();
         Mono<Void> pending = redis.opsForSet().add(PENDING, membre).then();
 
-        return total.then(erreurs).then(pending)
+        return etat.ou(() -> total.then(erreurs).then(pending),
+                        () -> base.ajouter(apiKeyId, jour, erreur ? 1 : 0).then())
                 .onErrorResume(ex -> Mono.empty()); // l'usage ne doit jamais casser une requête
     }
 
     /** Draine les compteurs en attente sous forme d'instantanés pour le flush en base. */
     public Flux<UsageJournalier> drainPourFlush() {
-        return redis.opsForSet().members(PENDING)
-                .flatMap(this::lire);
+        return etat.siPresent(() -> redis.opsForSet().members(PENDING).flatMap(this::lire));
     }
 
     /** Lit les compteurs live d'une clé pour un jour donné (source de vérité du jour courant). */
@@ -64,8 +72,11 @@ public class ApiKeyUsageCompteur {
                 .map(Long::parseLong).defaultIfEmpty(0L);
         Mono<Long> errors = redis.opsForValue().get(errorsKey(apiKeyId, jour))
                 .map(Long::parseLong).defaultIfEmpty(0L);
-        return Mono.zip(total, errors)
-                .map(t -> new UsageJournalier(apiKeyId, jour, t.getT1(), t.getT2()));
+        return etat.ou(() -> Mono.zip(total, errors)
+                        .map(t -> new UsageJournalier(apiKeyId, jour, t.getT1(), t.getT2())),
+                () -> base.findByApiKeyIdAndJour(apiKeyId, jour)
+                        .map(r -> new UsageJournalier(apiKeyId, jour, r.getTotal(), r.getErrors()))
+                        .defaultIfEmpty(new UsageJournalier(apiKeyId, jour, 0L, 0L)));
     }
 
     /**

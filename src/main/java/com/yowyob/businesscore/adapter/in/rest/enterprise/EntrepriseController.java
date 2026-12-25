@@ -35,6 +35,8 @@ import java.util.UUID;
  * comportement) — <b>sauf</b> pour {@code /me} : {@code ROUTES_INTEGRATION_TERMINAL}
  * ({@code SecurityConfig}) ne liste que {@code /v1/businesses/me} pour l'authentification par clé API ;
  * {@code /v1/applications/me} exige donc un JWT, contrairement à son équivalent {@code /v1/businesses/me}.
+ * Les onglets de la console (règles, opérations, acteurs, transactions, traces) existent aussi sous les deux
+ * adresses ; l'exécution d'une opération, acte runtime, ne se fait que sous {@code /v1/businesses}.
  * Cette route runtime n'a volontairement pas été dupliquée dans la liste blanche (périmètre de cette
  * passe limité aux routes de gestion développeur, cf. document d'impact).
  */

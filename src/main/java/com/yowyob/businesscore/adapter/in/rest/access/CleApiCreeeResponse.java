@@ -5,7 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.UUID;
 
-@Schema(description = "Clé API créée — secret affiché une seule fois")
+@Schema(description = "Clé API créée, avec son secret")
 public record CleApiCreeeResponse(
         @Schema(example = "00000000-0000-0000-0000-000000000000") UUID id,
         @Schema(description = "Secret (`X-BC-Api-Key`). Le `X-BC-Client-Id` associé est votre "

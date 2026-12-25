@@ -2,6 +2,7 @@ package com.yowyob.businesscore.adapter.in.rest.auth;
 
 import com.yowyob.businesscore.adapter.out.persistence.developer.DeveloperAccountRepository;
 import com.yowyob.businesscore.application.context.BusinessContext;
+import com.yowyob.businesscore.application.admin.AdminProperties;
 import com.yowyob.businesscore.application.context.BusinessContextHolder;
 import com.yowyob.businesscore.application.usecase.access.ResoudreDeveloppeurCourant;
 import com.yowyob.businesscore.application.usecase.auth.AuthentificationService;
@@ -31,13 +32,16 @@ public class AuthController {
     private final AuthentificationService authentification;
     private final ResoudreDeveloppeurCourant developpeurCourant;
     private final DeveloperAccountRepository developerRepository;
+    private final AdminProperties administrateurs;
 
     public AuthController(AuthentificationService authentification,
                           ResoudreDeveloppeurCourant developpeurCourant,
-                          DeveloperAccountRepository developerRepository) {
+                          DeveloperAccountRepository developerRepository,
+                          AdminProperties administrateurs) {
         this.authentification = authentification;
         this.developpeurCourant = developpeurCourant;
         this.developerRepository = developerRepository;
+        this.administrateurs = administrateurs;
     }
 
     @Operation(
@@ -75,7 +79,7 @@ public class AuthController {
         return developpeurCourant.id()
                 .flatMap(developerRepository::findById)
                 .map(compte -> MeResponse.depuis(ctx, compte.getId(), compte.getEmail(), compte.getPlan(),
-                        compte.getEntrepriseNom()))
-                .defaultIfEmpty(MeResponse.depuis(ctx, null, null, null, null));
+                        compte.getEntrepriseNom(), administrateurs.estAdmin(compte.getEmail())))
+                .defaultIfEmpty(MeResponse.depuis(ctx, null, null, null, null, false));
     }
 }

@@ -59,7 +59,8 @@ public class BcClientIdHeaderOperationCustomizer implements OperationCustomizer 
                 "Secret de la clé de l'application ciblée. À utiliser avec X-BC-Client-Id.",
                 null, false);
         addHeaderIfAbsent(operation, ON_BEHALF_HEADER,
-                "Acteur métier asserté par le backend du développeur (UUID, optionnel).",
+                "Personne au nom de qui l'application agit : son `acteurKernelId`. Exigé quand l'opération a un "
+                        + "rôle déclencheur.",
                 null, false);
         return operation;
     }

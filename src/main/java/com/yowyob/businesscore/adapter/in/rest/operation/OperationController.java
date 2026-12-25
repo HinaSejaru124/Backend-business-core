@@ -75,10 +75,22 @@ public class OperationController {
                 .map(OperationResponse::depuis);
     }
 
+    @Operation(summary = "Lister les opérations d'une version", tags = {"Contenu de version"})
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Opérations et étapes de la version"),
+            @ApiResponse(responseCode = "404", description = "Version introuvable")
+    })
+    @GetMapping("/business-types/{typeId}/versions/{versionNumber}/operations")
+    public Flux<OperationResponse> listerParVersion(@PathVariable UUID typeId, @PathVariable int versionNumber) {
+        return BusinessContextHolder.currentContext()
+                .flatMapMany(ctx -> consulterOperation.listerParVersion(typeId, versionNumber, ctx))
+                .map(OperationResponse::depuis);
+    }
+
     @Operation(summary = "Lister les opérations disponibles",
             description = "Opérations de la version épinglée à l'application.")
     @ApiResponse(responseCode = "200", description = "Liste des opérations")
-    @GetMapping("/businesses/{businessId}/operations")
+    @GetMapping({"/businesses/{businessId}/operations", "/applications/{businessId}/operations"})
     public Flux<OperationResponse> lister(@PathVariable UUID businessId) {
         return BusinessContextHolder.currentContext()
                 .doOnNext(ctx -> ctx.verifierAcces(businessId))
@@ -91,7 +103,7 @@ public class OperationController {
             @ApiResponse(responseCode = "200", description = "Détail de l'opération"),
             @ApiResponse(responseCode = "404", description = "Opération introuvable")
     })
-    @GetMapping("/businesses/{businessId}/operations/{name}")
+    @GetMapping({"/businesses/{businessId}/operations/{name}", "/applications/{businessId}/operations/{name}"})
     public Mono<OperationResponse> trouver(@PathVariable UUID businessId,
                                              @Parameter(example = "vente") @PathVariable String name) {
         return BusinessContextHolder.currentContext()

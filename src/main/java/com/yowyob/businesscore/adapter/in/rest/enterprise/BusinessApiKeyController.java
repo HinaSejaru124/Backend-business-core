@@ -52,7 +52,7 @@ public class BusinessApiKeyController {
     }
 
     @Operation(summary = "Créer la clé API de cette application",
-            description = "Émet le secret (`X-BC-Api-Key`). Le secret n'est affiché qu'une fois. "
+            description = "Émet le secret (`X-BC-Api-Key`). Il reste consultable avec `GET`. "
                     + "Échoue si une clé est déjà active (révoquez-la d'abord).")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Clé créée (secret inclus)"),
@@ -72,7 +72,7 @@ public class BusinessApiKeyController {
     }
 
     @Operation(summary = "Consulter la clé active de cette application",
-            description = "Métadonnées sans le secret (le secret n'est jamais consultable après sa création).")
+            description = "Métadonnées et secret (chiffré en base), pour son propriétaire seulement.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "La clé active"),
             @ApiResponse(responseCode = "404", description = "Aucune clé active, ou application introuvable")

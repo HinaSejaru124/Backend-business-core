@@ -113,6 +113,7 @@ class PlateformeTest {
         registre.add("businesscore.kernel.base-url", KERNEL::baseUrl);
         registre.add("businesscore.kernel.max-retries", () -> "0");
         registre.add("businesscore.platform.key", () -> CLE);
+        registre.add("businesscore.admin.emails", () -> "admin@test.local");
         // Ports fermés : Redis et Kafka sont volontairement absents.
         registre.add("spring.data.redis.port", () -> "1");
         registre.add("spring.kafka.bootstrap-servers", () -> "localhost:1");
@@ -176,6 +177,36 @@ class PlateformeTest {
 
         executerSql("UPDATE developer_account SET status = 'ACTIVE' WHERE kernel_tenant_id = '" + tenant + "'");
         console("/v1/business-types").expectStatus().isOk();
+    }
+
+    @Test
+    @DisplayName("sans Redis, une clé d'application est comptée, le quota s'applique, et l'administration répond")
+    void consommation_sans_redis() throws Exception {
+        String application = activer("BOUTIQUE", 201).get("id").toString();
+        Map<String, Object> moi = corps(console("/v1/auth/me").expectStatus().isOk());
+        Map<String, Object> cle = client.post().uri("/v1/applications/" + application + "/api-keys")
+                .headers(h -> h.setBearerAuth(jeton(tenant))).contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("name", "Caisse"))
+                .exchange().expectStatus().isCreated().expectBody(OBJET).returnResult().getResponseBody();
+        for (int i = 0; i < 3; i++) {
+            avecCle(moi, cle).expectStatus().isOk().expectBody().jsonPath("$.id").isEqualTo(application);
+        }
+        console("/v1/dashboard").expectStatus().isOk().expectBody().jsonPath("$.requetesCeMois").isEqualTo(3);
+
+        // Le mois a déjà atteint les 1 000 requêtes du forfait gratuit : la suivante est refusée.
+        executerSql("UPDATE api_key_usage_daily SET total = 1000 WHERE api_key_id = '" + cle.get("id") + "'");
+        avecCle(moi, cle).expectStatus().isEqualTo(402);
+
+        assertThat(moi).containsEntry("admin", false);
+        console("/v1/admin/developers").expectStatus().isForbidden();
+        executerSql("UPDATE developer_account SET email = 'admin@test.local' WHERE kernel_tenant_id = '" + tenant + "'");
+        console("/v1/auth/me").expectStatus().isOk().expectBody().jsonPath("$.admin").isEqualTo(true);
+        console("/v1/admin/developers").expectStatus().isOk();
+        console("/v1/inconnue").expectStatus().isNotFound();
+    }
+
+    private WebTestClient.ResponseSpec avecCle(Map<String, Object> moi, Map<String, Object> cle) {
+        return client.get().uri("/v1/businesses/me").header("X-BC-Client-Id", moi.get("developerId").toString())
+                .header("X-BC-Api-Key", cle.get("apiKey").toString()).exchange();
     }
 
     // ─── Activation ───────────────────────────────────────────────────────
@@ -471,7 +502,43 @@ class PlateformeTest {
         appelerPour(UUID.randomUUID(), HttpMethod.GET, url, null).expectBody().jsonPath("$.length()").isEqualTo(0);
     }
 
+    @Test
+    @DisplayName("Chaque onglet de la fiche d'une application répond, et les opérations se relisent par version")
+    void onglets_de_la_console() throws Exception {
+        String application = activer("BOUTIQUE", 201).get("id").toString();
+        for (String onglet : List.of("profile", "contract", "rules", "operations", "actors", "config", "traces")) {
+            console("/v1/applications/" + application + "/" + onglet).expectStatus().isOk();
+        }
+        // Les transactions se lisent dans le kernel, absent ici : l'erreur le dit, au lieu d'une page vide
+        console("/v1/applications/" + application + "/transactions").expectStatus().isEqualTo(502);
+        console("/v1/applications/" + application + "/operations").expectBody().jsonPath("$[0].nom").isEqualTo("commande");
+
+        String type = "/v1/business-types/" + creer("/v1/business-types", Map.of("code", "PARKING", "nom", "Parking")).get("id");
+        client.post().uri(type + "/publish").headers(h -> h.setBearerAuth(jeton(tenant))).exchange().expectStatus().is2xxSuccessful();
+        String version = type + "/versions/" + creer(type + "/versions", Map.of()).get("numero");
+        creer(version + "/roles", Map.of("code", "GARDIEN", "categorie", "OPERATEUR"));
+        for (String nom : List.of("sortie", "entree")) {
+            creer(version + "/operations", Map.of("nom", nom, "roleDeclencheur", nom.equals("entree") ? "GARDIEN" : " ", "declencheurRegles", "AVANT_VENTE",
+                    "etapes", List.of(Map.of("ordre", 0, "typeEtape", "EVALUER_REGLES"))));
+        }
+        console(version + "/operations").expectStatus().isOk().expectBody()
+                .jsonPath("$.length()").isEqualTo(2)
+                .jsonPath("$[0].nom").isEqualTo("entree")
+                .jsonPath("$[0].roleDeclencheur").isEqualTo("GARDIEN")
+                .jsonPath("$[0].etapes[0].typeEtape").isEqualTo("EVALUER_REGLES")
+                .jsonPath("$[1].roleDeclencheur").isEmpty();
+        console(type + "/versions/9/operations").expectStatus().isNotFound();
+        client.get().uri(version + "/operations").headers(h -> h.setBearerAuth(jeton(UUID.randomUUID()))).exchange()
+                .expectStatus().is4xxClientError();
+    }
+
     // ─── Outils ───────────────────────────────────────────────────────────
+
+    /** Création depuis la console, avec la session du développeur. */
+    private Map<String, Object> creer(String chemin, Map<String, Object> corps) {
+        return client.post().uri(chemin).headers(h -> h.setBearerAuth(jeton(tenant))).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(corps).exchange().expectStatus().isCreated().expectBody(OBJET).returnResult().getResponseBody();
+    }
 
     private WebTestClient.ResponseSpec console(String chemin) {
         return client.get().uri(chemin).headers(h -> h.setBearerAuth(jeton(tenant))).exchange();

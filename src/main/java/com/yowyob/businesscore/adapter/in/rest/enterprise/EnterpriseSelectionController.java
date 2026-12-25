@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
@@ -56,24 +57,26 @@ public class EnterpriseSelectionController {
     @Operation(summary = "État de l'entreprise du développeur",
             description = "DEFINIE (rien à faire), CHOIX_REQUIS (proposer `options`), ou NOM_REQUIS "
                     + "(demander un nom puis POST /provision). Auto-provisionne si le nom est déjà connu "
-                    + "(inscription récente) mais l'organisation pas encore créée.")
+                    + "(inscription récente) mais l'organisation pas encore créée. Avec `pourChanger=true`, "
+                    + "`options` liste les autres organisations même quand l'état est DEFINIE.")
     @GetMapping("/status")
-    public Mono<StatusResponse> status() {
+    public Mono<StatusResponse> status(@RequestParam(defaultValue = "false") boolean pourChanger) {
         return BusinessContextHolder.currentContext()
-                .flatMap(service::status)
+                .flatMap(ctx -> service.status(ctx, pourChanger))
                 .map(StatusResponse::depuis);
     }
 
-    public record SelectRequest(@NotNull UUID organizationId, @NotBlank String nom) {
+    public record SelectRequest(@NotNull UUID organizationId) {
     }
 
     @Operation(summary = "Choisir son entreprise parmi ses organisations kernel existantes",
-            description = "Rattache une organisation déjà possédée (aucune création). Modifiable à tout "
+            description = "Rattache une organisation déjà possédée (aucune création) ; 403 si elle ne fait pas "
+                    + "partie de celles de la session. Modifiable à tout "
                     + "moment (« changer d'entreprise »).")
     @PostMapping("/select")
     public Mono<StatusResponse> select(@Valid @RequestBody SelectRequest requete) {
         return BusinessContextHolder.currentContext()
-                .flatMap(ctx -> service.selectionner(ctx, requete.organizationId(), requete.nom()))
+                .flatMap(ctx -> service.selectionner(ctx, requete.organizationId()))
                 .map(StatusResponse::depuis);
     }
 

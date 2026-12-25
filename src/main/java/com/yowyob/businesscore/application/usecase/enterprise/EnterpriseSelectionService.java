@@ -42,7 +42,11 @@ public class EnterpriseSelectionService {
     /** État d'association développeur↔entreprise, tel que renvoyé au client. */
     public record Statut(String etat, String nom, UUID organizationId, List<OrganisationAccessible> options) {
         static Statut definie(String nom, UUID organizationId) {
-            return new Statut("DEFINIE", nom, organizationId, List.of());
+            return definie(nom, organizationId, List.of());
+        }
+
+        static Statut definie(String nom, UUID organizationId, List<OrganisationAccessible> options) {
+            return new Statut("DEFINIE", nom, organizationId, options);
         }
 
         static Statut choixRequis(List<OrganisationAccessible> options) {
@@ -59,11 +63,18 @@ public class EnterpriseSelectionService {
      * l'organisation kernel n'existe pas encore, la provisionne maintenant (premier appel authentifié
      * après vérification d'email — l'onboarding kernel exige un compte déjà vérifié, indisponible à
      * l'inscription elle-même).
+     *
+     * @param pourChanger joint aussi les autres organisations du développeur quand l'entreprise est déjà
+     *                    fixée (écran « changer d'entreprise ») ; sinon le kernel n'est pas interrogé
      */
-    public Mono<Statut> status(BusinessContext ctx) {
+    public Mono<Statut> status(BusinessContext ctx, boolean pourChanger) {
         return trouverDeveloppeur(ctx).flatMap(dev -> {
-            if (dev.getEntrepriseOrganizationId() != null) {
-                return Mono.just(Statut.definie(dev.getEntrepriseNom(), dev.getEntrepriseOrganizationId()));
+            UUID actuelle = dev.getEntrepriseOrganizationId();
+            if (actuelle != null) {
+                Statut definie = Statut.definie(dev.getEntrepriseNom(), actuelle);
+                return !pourChanger ? Mono.just(definie) : persisterEntreprise.listerOrganisations()
+                        .map(options -> Statut.definie(definie.nom(), actuelle, options.stream()
+                                .filter(o -> !actuelle.toString().equals(o.organizationId())).toList()));
             }
             String nom = dev.getEntrepriseNom();
             if (nom != null && !nom.isBlank()) {
@@ -74,13 +85,21 @@ public class EnterpriseSelectionService {
         });
     }
 
-    /** Rattache une organisation kernel déjà possédée (développeur existant, choix parmi ses organisations). */
-    public Mono<Statut> selectionner(BusinessContext ctx, UUID organizationId, String nom) {
-        return trouverDeveloppeur(ctx).flatMap(dev -> {
-            dev.setEntrepriseOrganizationId(organizationId);
-            dev.setEntrepriseNom(nom);
-            return developerRepository.save(dev);
-        }).map(saved -> Statut.definie(saved.getEntrepriseNom(), saved.getEntrepriseOrganizationId()));
+    /**
+     * Rattache une organisation kernel déjà possédée. L'identifiant vient du client : il n'est accepté que
+     * si le kernel la compte parmi celles de la session, et c'est le nom du kernel qui est retenu.
+     */
+    public Mono<Statut> selectionner(BusinessContext ctx, UUID organizationId) {
+        return persisterEntreprise.listerOrganisations()
+                .flatMap(options -> Mono.justOrEmpty(options.stream()
+                        .filter(o -> organizationId.toString().equals(o.organizationId())).findFirst()))
+                .switchIfEmpty(Mono.error(ProblemException.forbidden(
+                        "Cette organisation ne fait pas partie des vôtres.")))
+                .flatMap(choisie -> trouverDeveloppeur(ctx).flatMap(dev -> {
+                    dev.setEntrepriseOrganizationId(organizationId);
+                    dev.setEntrepriseNom(choisie.displayName());
+                    return developerRepository.save(dev);
+                })).map(saved -> Statut.definie(saved.getEntrepriseNom(), saved.getEntrepriseOrganizationId()));
     }
 
     /** Crée une organisation kernel toute neuve pour le nom donné, et la fixe comme entreprise du développeur. */

@@ -121,7 +121,8 @@ Format RFC 7807. `detail` est une phrase affichable, `violatedRule` un code stab
 La console est servie par Business Book sous `/developpeur` et utilise sa session : le JWT du kernel obtenu à la
 connexion ouvre aussi `/v1`. Conséquences pour le moteur :
 
-- `GET /v1/auth/me` crée le compte développeur à la première visite. Il n'y a pas de deuxième inscription.
+- `GET /v1/auth/me` crée le compte développeur à la première visite. Il n'y a pas de deuxième inscription. Sa réponse
+  dit aussi si la personne administre le moteur (`admin`), pour que l'écran n'ait pas à l'essayer.
 - L'administration du moteur s'ouvre aux e-mails de `BC_ADMIN_EMAILS`.
 - Un développeur bloqué est refusé à chaque requête (`403`, `CompteBloqueWebFilter`). Avant, seul
   `POST /v1/auth/login` le vérifiait, et une session déjà ouverte passait. Ses activités Business Book, elles,
@@ -129,19 +130,37 @@ connexion ouvre aussi `/v1`. Conséquences pour le moteur :
 - Après un paiement de forfait, le retour se fait sur `/developpeur/console/pricing`. **En production, mettre
   `BC_PAYMENT_CALLBACK_BASE_URL` à jour.**
 
+Les onglets de la fiche d'une application lisent tous `/v1/applications/{id}/…`. Règles, opérations, acteurs,
+transactions et traces n'existaient que sous `/v1/businesses/{id}/…` : ces cinq lectures répondaient `404`, sans que
+l'écran le dise. Les deux adresses valent maintenant pour tout ce qui se gère ou se consulte. Exécuter une opération,
+inscrire ou connecter un acteur reste sous `/v1/businesses`, avec la clé API.
+
 ## Aussi changé dans le moteur
 
 - Une application suspendue ou fermée refuse désormais toute opération (`409`). Avant, le cycle de vie n'était pas lu.
 - Un identifiant ou un nombre illisible dans les paramètres répond `400` au lieu de `500`.
 - Sans Redis, le verrou d'idempotence est tenu en mémoire ; sans Kafka, l'événement est abandonné en arrière-plan. Une
   opération n'attend plus aucun des deux.
+- Sans Redis, les requêtes d'une clé API sont comptées directement dans `api_key_usage_daily`, et le quota
+  s'applique. Avant, rien n'était compté et `GET /v1/admin/developers` répondait `500`. Après un échec, Redis est
+  laissé de côté 30 secondes (`EtatRedis`) : un appel n'attend plus sa panne à chaque fois.
+- Une adresse inconnue répond `404` au lieu de `500`.
+- `GET /v1/business-types/{id}/versions/{n}/operations` relit les opérations d'une version, avec leurs étapes.
+- Une opération déclarée avec un rôle vide est enregistrée sans rôle. Avant, personne ne pouvait la lancer.
+- `POST /v1/enterprise/select` refuse (`403`) une organisation que le kernel ne compte pas parmi celles de la
+  session. Avant, n'importe quel identifiant était accepté. `nom` n'est plus demandé : c'est celui du kernel.
 - Les applications fermées ne comptent plus dans la limite du forfait.
 
 ## Limites connues
 
+- **Rattacher un opérateur échoue tant que le kernel refuse `POST /api/roles`** (voir
+  [les trois flux d'authentification](authentification-trois-flux.md), 4.2). Une opération avec rôle déclencheur n'est
+  donc utilisable que si le rôle existe déjà dans le kernel. Sans rôle déclencheur, l'application contrôle elle-même
+  qui agit et rien n'est bloqué. Les activités ouvertes depuis Business Book n'ont pas de rôle déclencheur.
 - Les horaires sont ceux de l'application, pas de chaque agence.
 - Un seul fuseau pour toute la plateforme (`BC_PLATFORM_ZONE`, `Africa/Douala` par défaut).
 - Les montants sont en XAF.
+- Sans Redis, `/actuator/health` répond `DOWN` : le moteur marche, mais l'absence reste signalée.
 - Verrou en mémoire : il ne protège qu'une instance. Avec plusieurs instances, garder Redis (la clé unique de la trace
   empêche de toute façon le double enregistrement).
 

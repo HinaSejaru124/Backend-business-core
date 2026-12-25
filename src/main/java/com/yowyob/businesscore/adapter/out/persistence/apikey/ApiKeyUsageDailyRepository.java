@@ -37,6 +37,19 @@ public interface ApiKeyUsageDailyRepository extends ReactiveCrudRepository<ApiKe
             """)
     Mono<Long> upsert(UUID apiKeyId, LocalDate jour, long total, long errors, long p95Ms);
 
+    /** Compte une requête de plus, sans passer par Redis. */
+    @Modifying
+    @Query("""
+            INSERT INTO api_key_usage_daily (id, api_key_id, jour, total, errors, p95_ms)
+            VALUES (gen_random_uuid(), :apiKeyId, :jour, 1, :erreurs, 0)
+            ON CONFLICT (api_key_id, jour)
+            DO UPDATE SET total = api_key_usage_daily.total + 1,
+                          errors = api_key_usage_daily.errors + :erreurs
+            """)
+    Mono<Long> ajouter(UUID apiKeyId, LocalDate jour, long erreurs);
+
+    Mono<ApiKeyUsageDailyEntity> findByApiKeyIdAndJour(UUID apiKeyId, LocalDate jour);
+
     Flux<ApiKeyUsageDailyEntity> findByApiKeyIdInAndJourGreaterThanEqual(Collection<UUID> apiKeyIds,
                                                                          LocalDate jour);
 }

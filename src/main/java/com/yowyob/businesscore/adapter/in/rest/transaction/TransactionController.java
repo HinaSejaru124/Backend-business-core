@@ -33,7 +33,7 @@ public class TransactionController {
     @Operation(summary = "Lister les transactions",
             description = "Historique paginé des transactions kernel de l'application (lecture à la demande).")
     @ApiResponse(responseCode = "200", description = "Page de transactions")
-    @GetMapping("/businesses/{businessId}/transactions")
+    @GetMapping({"/businesses/{businessId}/transactions", "/applications/{businessId}/transactions"})
     public Mono<Page<TransactionResponse>> lister(
             @PathVariable UUID businessId,
             @Parameter(description = "Numéro de page (0-based)", example = "0")
@@ -54,7 +54,7 @@ public class TransactionController {
             @ApiResponse(responseCode = "200", description = "La transaction"),
             @ApiResponse(responseCode = "404", description = "Transaction introuvable")
     })
-    @GetMapping("/businesses/{businessId}/transactions/{billId}")
+    @GetMapping({"/businesses/{businessId}/transactions/{billId}", "/applications/{businessId}/transactions/{billId}"})
     public Mono<TransactionResponse> trouver(@PathVariable UUID businessId, @PathVariable UUID billId) {
         return BusinessContextHolder.currentContext()
                 .doOnNext(ctx -> ctx.verifierAcces(businessId))

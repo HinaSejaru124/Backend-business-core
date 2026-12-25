@@ -85,7 +85,7 @@ class BcClientIdHeaderOperationCustomizerTest {
     @DisplayName("POST /v1/auth/login : pas de headers BC (route publique)")
     void login_sansHeadersBc() throws Exception {
         Operation operation = customize(
-                new AuthController(null, null, null),
+                new AuthController(null, null, null, null),
                 AuthController.class.getDeclaredMethod("login", LoginRequest.class));
 
         assertThat(headerNames(operation)).isEmpty();

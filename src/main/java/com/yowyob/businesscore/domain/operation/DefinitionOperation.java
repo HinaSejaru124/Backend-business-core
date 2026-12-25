@@ -41,9 +41,11 @@ public record DefinitionOperation(
     public static DefinitionOperation creer(UUID tenantId, UUID versionTypeId, String nom,
                                             String roleDeclencheur, Declencheur declencheurRegles,
                                             boolean differe) {
+        // Un rôle vide n'est pas un rôle : gardé tel quel, personne ne pourrait jamais lancer l'opération
+        String role = roleDeclencheur == null || roleDeclencheur.isBlank() ? null : roleDeclencheur.trim();
         return new DefinitionOperation(
                 UUID.randomUUID(), tenantId, versionTypeId, nom,
-                roleDeclencheur, declencheurRegles, differe);
+                role, declencheurRegles, differe);
     }
 
     /** Deux opérations partagent-elles le même nom (comparaison insensible à la casse) ? */

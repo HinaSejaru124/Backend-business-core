@@ -12,7 +12,7 @@ import java.util.List;
 public record CreerOperationRequest(
         @Schema(description = "Nom unique de l'opération", example = "vente")
         @NotBlank String nom,
-        @Schema(description = "Code du rôle déclencheur", example = "CAISSIER")
+        @Schema(description = "Code du rôle déclencheur. Absent ou vide : l'application décide qui peut la lancer.", example = "CAISSIER")
         String roleDeclencheur,
         @Schema(description = "Moment d'évaluation des règles", example = "AVANT_OPERATION")
         Declencheur declencheurRegles,
